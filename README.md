@@ -16,10 +16,10 @@ Przesyłanie wiadomości pomiędzy dwoma komputerami za pomocą impulsów świat
 flowchart LR
     A[PC 1 – GUI Python] <-->|USB / UART| B[KL05Z 1 – C++]
     B --> C[LED IR 1]
-    D[TSSP4038 1] --> B
+    D[TSOP34338 1] --> B
     E[PC 2 – GUI Python] <-->|USB / UART| F[KL05Z 2 – C++]
     F --> G[LED IR 2]
-    H[TSSP4038 2] --> F
+    H[TSOP34338 2] --> F
     C -. Podczerwień .-> H
     G -. Podczerwień .-> D
 ```
@@ -47,7 +47,7 @@ Każda wiadomość zawiera tekst, odpowiadający mu kod Morse’a i godzinę. Wi
 
 ## Transmisja optyczna
 
-Nadajnik TSAL6200 emituje podczerwień 940 nm modulowaną sprzętowym PWM o częstotliwości 38 kHz (początkowo wypełnienie 50%). Kropka i kreska są paczkami tej nośnej, a w przerwach dioda pozostaje wyłączona. TSSP4038 demoduluje sygnał i przekazuje jego obwiednię na GPIO. Firmware mierzy długość stanów LOW i HIGH, a nie pojedynczych okresów PWM.
+Nadajnik TSAL6200 emituje podczerwień 940 nm modulowaną sprzętowym PWM o częstotliwości 38 kHz (początkowo wypełnienie 50%). TSOP34338 jest odbiornikiem przeznaczonym do krótkich paczek nośnej, dlatego nie nadajemy ciągłego PWM przez całą kropkę lub kreskę. Zamiast tego w obrębie każdego aktywnego przedziału Morse’a nadajemy powtarzane krótkie paczki 38 kHz, rozdzielone przerwami. Firmware odbiornika odtwarza obwiednię symbolu na podstawie kolejnych paczek. Przykładowy punkt wyjścia do testów: 16 okresów nośnej i 24 okresy przerwy (około 0,42 ms i 0,63 ms). Parametry paczek i tolerancję detekcji należy zweryfikować z dokumentacją oraz pomiarami. W przerwach Morse’a dioda pozostaje wyłączona.
 
 Jednostka czasu T = 50 ms (początkowo można testować 100 ms).
 
@@ -61,31 +61,26 @@ Jednostka czasu T = 50 ms (początkowo można testować 100 ms).
 
 Pierwsza wersja obsługuje A–Z, cyfry i spacje. Firmware normalizuje małe litery do wielkich; pozostałe znaki zgłasza jako nieobsługiwane. Przykład: `SOS` → `... --- ...`.
 
-Proponowane ramkowanie: paczka nośnej START (10T), przerwa 3T, tekst Morse’a, przerwa 3T, paczka nośnej STOP (15T). Odbiornik rozpoznaje specjalne impulsy przed klasyfikacją kropek i kresek, kończy ostatni znak przy STOP i odrzuca błędne ramki. Jednostka T musi być jednakowa na obu stacjach. CRC i ACK będą rozszerzeniem protokołu, po uruchomieniu wersji podstawowej.
+Proponowane ramkowanie: ciąg krótkich paczek START (10T), przerwa 3T, tekst Morse’a, przerwa 3T, ciąg krótkich paczek STOP (15T). Odbiornik rozpoznaje specjalne odtworzone przedziały przed klasyfikacją kropek i kresek, kończy ostatni znak przy STOP i odrzuca błędne ramki. Jednostka T musi być jednakowa na obu stacjach. CRC i ACK będą rozszerzeniem protokołu, po uruchomieniu wersji podstawowej.
 
 ## Sprzęt i lista zakupów
 
 Posiadamy już dwa mikrokontrolery FRDM-KL05Z, płytki stykowe i przewody połączeniowe. Poniższa lista obejmuje wyłącznie części potrzebne do pierwszego prototypu obu stacji, bez zapasów.
 
-| Element | Ilość | Cena łącznie (orientacyjna) | Gdzie kupić |
-|---|---:|---:|---|
-| TSAL6200 – dioda IR 940 nm | 2 | 4,50 zł | [TME – wyszukaj TSAL6200](https://www.tme.eu/pl/katalog/?search=TSAL6200) |
-| TSSP4038 – cyfrowy odbiornik IR 38 kHz | 2 | 13,50 zł | [Farnell](https://pl.farnell.com/vishay/tssp4038/ir-receiver-25m-0-4mw-m2-side/dp/2251441) |
-| BC337 – tranzystor NPN | 2 | 2 zł | [TME – wyszukaj BC337](https://www.tme.eu/pl/katalog/?search=BC337) |
-| Rezystor 100 Ω | 2 | 0,50 zł | [TME – rezystory](https://www.tme.eu/pl/) |
-| Rezystor 1 kΩ | 2 | 0,50 zł | [TME – rezystory](https://www.tme.eu/pl/) |
-| Kondensator ceramiczny 100 nF | 2 | 1 zł | [TME](https://www.tme.eu/pl/) |
-| **Razem** | **12** | **ok. 22 zł** | |
-
-Ceny szacunkowe z planu zakupów, niezweryfikowane na bieżąco; bez wysyłki i ewentualnych minimalnych ilości zamówienia. Na jedną stację przypada sześć elementów. Zakładamy również dostępność dwóch przewodów USB z transmisją danych.
-
-Nie kupujemy wzmacniaczy, fotodiod BPW34 ani dodatkowych zasilaczy. TSSP4038 zawiera układ wzmacniający i demodulator.
+| Element | Ilość |
+|---|---:|
+| TSAL6200 – nadajnik IR | 2 |
+| TSOP34338 – odbiornik IR | 2 |
+| BC337-40 – tranzystor | 2 |
+| Rezystor 100 Ω | 2 |
+| Rezystor 1 kΩ | 2 |
+| Kondensator 100 nF | 2 |
 
 ### Połączenia jednej stacji – koncepcja
 
-Nadajnik: 3,3 V → 100 Ω → anoda LED IR → katoda → kolektor BC337; emiter do GND; wyjście TPM/PWM przez 1 kΩ do bazy. Prąd i napięcia zweryfikować miernikiem.
+Nadajnik: 3,3 V → 100 Ω → anoda LED IR → katoda → kolektor BC337-40; emiter do GND; wyjście TPM/PWM przez 1 kΩ do bazy. Prąd i napięcia zweryfikować miernikiem.
 
-Odbiornik TSSP4038:
+Odbiornik TSOP34338:
 
 | Wyprowadzenie odbiornika | Połączenie |
 |---|---|
@@ -94,7 +89,7 @@ Odbiornik TSSP4038:
 | OUT | Wejście cyfrowe GPIO KL05Z |
 | Kondensator 100 nF | Między VS i GND, blisko odbiornika |
 
-Wyjście OUT jest aktywne w stanie niskim: stan LOW oznacza wykrycie nośnej 38 kHz, HIGH – brak sygnału. Nie używamy ADC. Fizyczną kolejność nóżek sprawdzić w dokumentacji przed montażem.
+Wyjście OUT jest aktywne w stanie niskim: stan LOW oznacza wykrycie paczki nośnej 38 kHz, HIGH – brak wykrytej paczki; krótkie przerwy między paczkami są scalane programowo. Nie używamy ADC. Fizyczną kolejność nóżek sprawdzić w dokumentacji przed montażem.
 
 Zasilanie 3,3 V pobieramy z wyprowadzenia 3.3V/VOUT płytki FRDM-KL05Z zasilanej przez USB; GND podłączamy do lokalnej szyny masy płytki stykowej. Nie podłączamy odbiornika do 5 V.
 
@@ -180,7 +175,7 @@ Pierwsze próby: 10–30 cm, następnie 0,5 m, 1 m i 2 m. Cel projektowy: stabil
 ## Dokumentacja
 
 - [FRDM-KL05Z – NXP](https://www.nxp.com/design/design-center/development-boards-and-designs/general-purpose-mcus/frdm-development-platform-for-the-kinetis-kl05-and-kl04-mcus:FRDM-KL05Z)
-- [TSSP4038 – datasheet](https://www.vishay.com/docs/82458/tssp4038.pdf)
+- [TSOP34338 – datasheet](https://www.vishay.com/en/search/?query=TSOP34338)
 - [TSAL6200 – datasheet](https://www.vishay.com/docs/81010/tsal6200.pdf)
 
 Projekt edukacyjny. Firmware, GUI i schematy docelowe pozostają do wykonania.

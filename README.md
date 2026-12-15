@@ -16,10 +16,10 @@ Przesyłanie wiadomości pomiędzy dwoma komputerami za pomocą impulsów świat
 flowchart LR
     A[PC 1 – GUI Python] <-->|USB / UART| B[KL05Z 1 – C++]
     B --> C[LED IR 1]
-    D[Fotodioda 1] --> B
+    D[TSSP4038 1] --> B
     E[PC 2 – GUI Python] <-->|USB / UART| F[KL05Z 2 – C++]
     F --> G[LED IR 2]
-    H[Fotodioda 2] --> F
+    H[TSSP4038 2] --> F
     C -. Podczerwień .-> H
     G -. Podczerwień .-> D
 ```
@@ -30,12 +30,12 @@ Obie stacje wykorzystują identyczny firmware. Transmisja odbywa się naprzemien
 
 - [ ] Komunikacja PC–KL05Z przez UART.
 - [ ] Kodowanie i dekodowanie alfabetu Morse’a w C++.
-- [ ] Sterowanie diodą IR i pomiar sygnału fotodiody przez ADC.
+- [ ] Sterowanie diodą IR za pomocą PWM 38 kHz i cyfrowy odbiór sygnału przez GPIO.
 - [ ] Pomiar długości impulsów i przerw za pomocą timerów.
 - [ ] Dwukierunkowe przesyłanie wiadomości.
 - [ ] GUI z historią rozmowy, wyborem portu COM i statusem transmisji.
 - [ ] Wyświetlanie kodu Morse’a bezpośrednio pod każdą wiadomością.
-- [ ] Opcjonalnie: automatyczna kalibracja, CRC-8, ACK i retransmisja.
+- [ ] Opcjonalnie: CRC-8, ACK i retransmisja.
 
 ## Interfejs użytkownika
 
@@ -46,6 +46,8 @@ Każda wiadomość zawiera tekst, odpowiadający mu kod Morse’a i godzinę. Wi
 *Makieta planowanego GUI; nie przedstawia działającej aplikacji. Kod Morse’a znajduje się pod tekstem każdej wiadomości.*
 
 ## Transmisja optyczna
+
+Nadajnik TSAL6200 emituje podczerwień 940 nm modulowaną sprzętowym PWM o częstotliwości 38 kHz (początkowo wypełnienie 50%). Kropka i kreska są paczkami tej nośnej, a w przerwach dioda pozostaje wyłączona. TSSP4038 demoduluje sygnał i przekazuje jego obwiednię na GPIO. Firmware mierzy długość stanów LOW i HIGH, a nie pojedynczych okresów PWM.
 
 Jednostka czasu T = 50 ms (początkowo można testować 100 ms).
 
@@ -59,7 +61,7 @@ Jednostka czasu T = 50 ms (początkowo można testować 100 ms).
 
 Pierwsza wersja obsługuje A–Z, cyfry i spacje. Firmware normalizuje małe litery do wielkich; pozostałe znaki zgłasza jako nieobsługiwane. Przykład: `SOS` → `... --- ...`.
 
-Proponowane ramkowanie: impuls START (10T), przerwa 3T, tekst Morse’a, przerwa 3T, impuls STOP (15T). Odbiornik rozpoznaje specjalne impulsy przed klasyfikacją kropek i kresek, kończy ostatni znak przy STOP i odrzuca błędne ramki. Jednostka T musi być jednakowa na obu stacjach. CRC i ACK będą rozszerzeniem protokołu, po uruchomieniu wersji podstawowej.
+Proponowane ramkowanie: paczka nośnej START (10T), przerwa 3T, tekst Morse’a, przerwa 3T, paczka nośnej STOP (15T). Odbiornik rozpoznaje specjalne impulsy przed klasyfikacją kropek i kresek, kończy ostatni znak przy STOP i odrzuca błędne ramki. Jednostka T musi być jednakowa na obu stacjach. CRC i ACK będą rozszerzeniem protokołu, po uruchomieniu wersji podstawowej.
 
 ## Sprzęt i lista zakupów
 
@@ -68,29 +70,40 @@ Posiadamy już dwa mikrokontrolery FRDM-KL05Z, płytki stykowe i przewody połą
 | Element | Ilość | Cena łącznie (orientacyjna) | Gdzie kupić |
 |---|---:|---:|---|
 | TSAL6200 – dioda IR 940 nm | 2 | 4,50 zł | [TME – wyszukaj TSAL6200](https://www.tme.eu/pl/katalog/?search=TSAL6200) |
-| BPW34 – fotodioda | 2 | 8–12 zł | [TME – wyszukaj BPW34](https://www.tme.eu/pl/katalog/?search=BPW34) |
+| TSSP4038 – cyfrowy odbiornik IR 38 kHz | 2 | 13,50 zł | [Farnell](https://pl.farnell.com/vishay/tssp4038/ir-receiver-25m-0-4mw-m2-side/dp/2251441) |
 | BC337 – tranzystor NPN | 2 | 2 zł | [TME – wyszukaj BC337](https://www.tme.eu/pl/katalog/?search=BC337) |
 | Rezystor 100 Ω | 2 | 0,50 zł | [TME – rezystory](https://www.tme.eu/pl/) |
 | Rezystor 1 kΩ | 2 | 0,50 zł | [TME – rezystory](https://www.tme.eu/pl/) |
-| Rezystor 100 kΩ | 2 | 0,50 zł | [TME – rezystory](https://www.tme.eu/pl/) |
-| **Razem** | **12** | **16–20 zł** | |
+| Kondensator ceramiczny 100 nF | 2 | 1 zł | [TME](https://www.tme.eu/pl/) |
+| **Razem** | **12** | **ok. 22 zł** | |
 
 Ceny szacunkowe z planu zakupów, niezweryfikowane na bieżąco; bez wysyłki i ewentualnych minimalnych ilości zamówienia. Na jedną stację przypada sześć elementów. Zakładamy również dostępność dwóch przewodów USB z transmisją danych.
 
-Nie kupujemy na start wzmacniaczy, dodatkowych modułów ani zasilaczy. Jeśli prosty odbiornik okaże się niewystarczający, rozbudujemy go dopiero po testach.
+Nie kupujemy wzmacniaczy, fotodiod BPW34 ani dodatkowych zasilaczy. TSSP4038 zawiera układ wzmacniający i demodulator.
 
 ### Połączenia jednej stacji – koncepcja
 
-Nadajnik: 3,3 V → 100 Ω → anoda LED IR → katoda → kolektor BC337; emiter do GND; GPIO przez 1 kΩ do bazy. Prąd i napięcia zweryfikować miernikiem.
+Nadajnik: 3,3 V → 100 Ω → anoda LED IR → katoda → kolektor BC337; emiter do GND; wyjście TPM/PWM przez 1 kΩ do bazy. Prąd i napięcia zweryfikować miernikiem.
 
-Odbiornik do pierwszych prób: katoda BPW34 do 3,3 V, anoda do wejścia ADC i przez rezystor 100 kΩ do GND. Dobierać rezystor na podstawie pomiarów, aby uniknąć nasycenia od oświetlenia. Przy zbyt słabym sygnale zastosować wzmacniacz transimpedancyjny MCP6002 z odpowiednio dobranym sprzężeniem zwrotnym. Układ analogowy wymaga testów; nie jest to gotowy zweryfikowany schemat PCB.
+Odbiornik TSSP4038:
 
-Zasilanie i sygnały zgodne z 3,3 V. Wspólna masa elementów w obrębie jednej stacji; nie potrzeba przewodu masy między stacjami. Piny dobrać po sprawdzeniu schematu posiadanej płytki i konfiguracji UART/ADC/TPM.
+| Wyprowadzenie odbiornika | Połączenie |
+|---|---|
+| VS (zasilanie) | 3,3 V z FRDM-KL05Z |
+| GND | GND |
+| OUT | Wejście cyfrowe GPIO KL05Z |
+| Kondensator 100 nF | Między VS i GND, blisko odbiornika |
+
+Wyjście OUT jest aktywne w stanie niskim: stan LOW oznacza wykrycie nośnej 38 kHz, HIGH – brak sygnału. Nie używamy ADC. Fizyczną kolejność nóżek sprawdzić w dokumentacji przed montażem.
+
+Zasilanie 3,3 V pobieramy z wyprowadzenia 3.3V/VOUT płytki FRDM-KL05Z zasilanej przez USB; GND podłączamy do lokalnej szyny masy płytki stykowej. Nie podłączamy odbiornika do 5 V.
+
+Zasilanie i sygnały zgodne z 3,3 V. Wspólna masa elementów w obrębie jednej stacji; nie potrzeba przewodu masy między stacjami. Piny dobrać po sprawdzeniu schematu posiadanej płytki i konfiguracji UART/GPIO/TPM.
 
 ## Oprogramowanie
 
 - Firmware: C++, nagłówki CMSIS / środowisko zgodne z KL05Z i wymaganiami zajęć.
-- Peryferia: GPIO, ADC, UART0, PIT/SysTick, opcjonalnie TPM i przerwania.
+- Peryferia: GPIO, UART0, TPM (PWM 38 kHz), PIT/SysTick (odmierzanie czasu), przerwania GPIO.
 - GUI: Python 3, CustomTkinter, pySerial.
 - UART: 115200 baud, 8N1, zakończenie linii LF (proponowane ustawienia).
 
@@ -148,7 +161,7 @@ python -m pip install customtkinter pyserial
 | Osoba 1 | Osoba 2 |
 |---|---|
 | Nadajnik IR i kodowanie Morse’a | Odbiornik IR i dekodowanie |
-| GPIO i timer nadawania | ADC, pomiar czasu i UART |
+| PWM i timer nadawania | GPIO, pomiar czasu i UART |
 | GUI | Protokół odbioru |
 
 Wspólnie: uzgodnienie interfejsów, integracja, testy i dokumentacja.
@@ -162,12 +175,12 @@ Wspólnie: uzgodnienie interfejsów, integracja, testy i dokumentacja.
 - Odrzucenie niepoprawnej ramki i powrót do stanu gotowości.
 - Brak zawieszania GUI podczas nadawania i odbierania.
 
-Pierwsze próby: 5–10 cm, następnie stopniowe zwiększanie odległości do 0,5 m, jeśli pozwoli na to czułość odbiornika. Zasięg nie jest jeszcze potwierdzony.
+Pierwsze próby: 10–30 cm, następnie 0,5 m, 1 m i 2 m. Cel projektowy: stabilna transmisja na 1–2 m w pomieszczeniu przy ustawieniu nadajników na odbiorniki. Zasięg nie jest jeszcze potwierdzony pomiarami.
 
 ## Dokumentacja
 
 - [FRDM-KL05Z – NXP](https://www.nxp.com/design/design-center/development-boards-and-designs/general-purpose-mcus/frdm-development-platform-for-the-kinetis-kl05-and-kl04-mcus:FRDM-KL05Z)
-- [BPW34 – datasheet](https://www.vishay.com/docs/81521/bpw34.pdf)
+- [TSSP4038 – datasheet](https://www.vishay.com/docs/82458/tssp4038.pdf)
 - [TSAL6200 – datasheet](https://www.vishay.com/docs/81010/tsal6200.pdf)
 
 Projekt edukacyjny. Firmware, GUI i schematy docelowe pozostają do wykonania.
